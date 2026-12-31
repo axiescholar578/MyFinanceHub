@@ -1,0 +1,151 @@
+{% macro money(value) -%}
+  {%- if value is none or value is undefined -%}Unavailable{%- else -%}{{ '{:,.2f}'.format(value) }}{%- endif -%}
+{%- endmacro %}
+{% macro units(value) -%}
+  {%- if value is none or value is undefined -%}Unavailable{%- else -%}{{ '{:,f}'.format(value) }}{%- endif -%}
+{%- endmacro %}
+  <div class="toolbar">
+    <div>
+      <h1>Migration Readiness</h1>
+      <p class="kicker">Fictional exports · Read-only review</p>
+    </div>
+    <form class="selection" method="get" action="{{ url_for('p49_migration_readiness') }}">
+      <label for="fixture">Fictional export
+        <select id="fixture" name="fixture">
+          {% for key, label in fixtures.items() %}
+          <option value="{{ key }}"{% if key == fixture %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button>Review export</button>
+    </form>
+  </div>
+
+  {% set blockers = report.issues | selectattr('blocking') | list %}
+  <dl class="summary" aria-label="Readiness summary">
+    <div class="metric">
+      <dt>Overall migration readiness</dt>
+      <dd><span class="status {{ 'ready' if report.status == 'Ready' else 'blocked' }}">{{ report.status }}</span></dd>
+    </div>
+    <div class="metric"><dt>Total records reviewed</dt><dd>{{ report.total }}</dd></div>
+    <div class="metric"><dt>Records ready for migration</dt><dd>{{ report.ready }}</dd></div>
+    <div class="metric"><dt>Records requiring correction</dt><dd>{{ report.needs_correction }}</dd></div>
+    <div class="metric"><dt>Blocking issues</dt><dd>{{ blockers | length }}</dd></div>
+  </dl>
+
+  <section class="stack" aria-labelledby="issues-heading">
+    <h2 id="issues-heading">Issues and correction previews</h2>
+    {% if report.issues %}
+    <ul class="issue-list">
+      {% for issue in report.issues %}
+      <li class="issue">
+        <div class="issue-title">
+          <h3>{{ issue.record_type | replace('_', ' ') | capitalize }}{% if issue.record_id is not none %} · {{ issue.record_id }}{% endif %}</h3>
+          {% if issue.blocking %}<span class="status blocked">Blocking</span>{% endif %}
+        </div>
+        <p>{{ issue.message }}</p>
+        {% if issue.correction %}
+        <details>
+          <summary>Preview correction</summary>
+          <p>{{ issue.correction }}</p>
+          {% if issue.original is defined or issue.proposed is defined %}
+          <dl class="compare">
+            {% if issue.original is defined %}<div><dt>Source value</dt><dd>{{ issue.original if issue.original is not none else 'Missing' }}</dd></div>{% endif %}
+            {% if issue.proposed is defined %}<div><dt>Proposed value</dt><dd>{{ issue.proposed if issue.proposed is not none else 'Requires evidence' }}</dd></div>{% endif %}
+          </dl>
+          {% endif %}
+        </details>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="panel">No issues found in this export.</p>
+    {% endif %}
+  </section>
+
+  <section class="stack" aria-labelledby="accounts-heading">
+    <h2 id="accounts-heading">Account-level reconciliation</h2>
+    <p class="muted">Balances are shown in each account’s currency. The difference is replayed closing cash minus reported closing cash.</p>
+    {% if report.accounts %}
+    <div class="account-grid">
+      {% for account in report.accounts %}
+      <article class="account">
+        <h3>{{ account.name }}{% if account.currency %} · {{ account.currency }}{% endif %}</h3>
+        <dl>
+          <div><dt>Status</dt><dd>{{ account.status }}</dd></div>
+          <div><dt>Opening cash</dt><dd class="numeric">{{ money(account.opening) }}</dd></div>
+          <div><dt>Replayed closing cash</dt><dd class="numeric">{{ money(account.expected_close) }}</dd></div>
+          <div><dt>Reported closing cash</dt><dd class="numeric">{{ money(account.reported_close) }}</dd></div>
+          <div><dt>Difference</dt><dd class="numeric">{{ money(account.difference) }}</dd></div>
+        </dl>
+        {% if account.income is defined %}
+        <details>
+          <summary>Cash movements</summary>
+          <dl class="compare">
+            {% for name, key in [('Income','income'), ('Expenses','expenses'), ('Transfers','transfers'),
+                                 ('Conversions','conversions'), ('Trading','trading'), ('Funding','funding'),
+                                 ('Distributions','distributions'), ('Fees included in movements','fees')] %}
+            <div><dt>{{ name }}</dt><dd class="numeric">{{ money(account[key]) }}</dd></div>
+            {% endfor %}
+          </dl>
+        </details>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="panel">Account reconciliation is unavailable.</p>
+    {% endif %}
+  </section>
+  {% if report.positions is defined %}
+  <section class="stack" aria-labelledby="positions-heading">
+    <h2 id="positions-heading">Holdings reconciliation</h2>
+    {% if report.positions %}
+    <div class="account-grid">
+      {% for position in report.positions %}
+      <article class="account">
+        <h3>{{ position.symbol }} · {{ position.id }}{% if position.currency %} · {{ position.currency }}{% endif %}</h3>
+        <dl>
+          <div><dt>Status</dt><dd>{{ position.status }}</dd></div>
+          <div><dt>Replayed quantity</dt><dd class="numeric">{{ units(position.quantity) }}</dd></div>
+          <div><dt>Reported quantity</dt><dd class="numeric">{{ units(position.reported_quantity) }}</dd></div>
+          <div><dt>Replayed cost basis</dt><dd class="numeric">{{ money(position.basis) }}</dd></div>
+          <div><dt>Reported cost basis</dt><dd class="numeric">{{ money(position.reported_basis) }}</dd></div>
+          <div><dt>Realized profit / loss</dt><dd class="numeric">{{ money(position.realized) }}</dd></div>
+          <div><dt>Unrealized profit / loss</dt><dd class="numeric">{{ money(position.unrealized) }}</dd></div>
+        </dl>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="panel">No holdings reconciliation available.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% if report.valuations is defined %}
+  <section class="stack" aria-labelledby="valuations-heading">
+    <h2 id="valuations-heading">Historical portfolio valuations · SGD</h2>
+    {% if report.valuations %}
+    <div class="table-region" role="region" aria-labelledby="valuations-heading" tabindex="0">
+      <table aria-labelledby="valuations-heading">
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Cash</th><th scope="col">Positions</th><th scope="col">Net worth</th></tr>
+        </thead>
+        <tbody>
+          {% for valuation in report.valuations %}
+          <tr>
+            <th scope="row"><time datetime="{{ valuation.date }}">{{ valuation.date }}</time></th>
+            <td>{{ money(valuation.cash) }}</td>
+            <td>{{ money(valuation.positions) }}</td>
+            <td>{{ money(valuation.net_worth) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="panel">Historical valuations are unavailable.</p>
+    {% endif %}
+  </section>
+  {% endif %}

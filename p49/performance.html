@@ -1,0 +1,75 @@
+﻿{% set r=advanced %}
+<section aria-labelledby="performance">
+<h2 id="performance">Whole portfolio performance · SGD</h2>
+<p>All accounts, including cash. Dates use closing balances. The activity filters below apply only to monthly activity.</p>
+<form class="grid" id="return-period" aria-label="Performance period">
+<label>Opening date<input type="date" required name="start" value="{{r.start}}" max="{{today}}"></label>
+<label>Closing date<input type="date" required name="end" value="{{r.end}}" max="{{today}}"></label>
+{% if r.charts is defined %}<input type="hidden" name="range" value="Custom">{% endif %}
+<input type="hidden" name="currency" value="{{currency}}">
+<input type="hidden" name="month" value="{{period}}">
+<button>{{'Apply custom range' if r.charts is defined else 'Calculate returns'}}</button>
+</form>
+{% if r.charts is defined %}
+<style>
+.range-controls,.chart-legend{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0}
+.range-controls a,.chart-legend button{background:#fff;color:#243842;border:1px solid #a3b4bb;border-radius:.45rem;padding:.35rem .65rem;min-height:2.5rem;display:inline-flex;align-items:center;text-decoration:none;font-size:.9rem}
+.range-controls a[aria-current]{background:#173e4a;color:#fff;border-color:#173e4a}
+.chart-legend button[aria-pressed=false]{text-decoration:line-through;color:#54656b}
+.p50-chart {border:1px solid #d1ddd9;border-radius:.75rem;padding:clamp(.65rem,2vw,1.4rem);margin:1rem 0;min-width:0;background:#fff}
+.p50-chart h3{margin:.1rem 0 .5rem;font-size:1.18rem}
+.p50-chart canvas{display:block;width:100%;height:clamp(230px,34vw,340px);touch-action:pan-y}
+.p50-chart .short-chart canvas{height:clamp(175px,23vw,240px)}
+.p50-chart canvas:focus-visible,.chart-legend button:focus-visible,.range-controls a:focus-visible{outline:2px solid #00695b;outline-offset:2px}
+.chart-tip{margin-top:.35rem;min-height:2.6rem;padding:.45rem .6rem;background:#f0f5f4;border-radius:.35rem;color:#243842;overflow-wrap:anywhere}
+.chart-legend i{display:inline-block;width:.7rem;height:.7rem;margin-right:.4rem;border-radius:50%}
+</style>
+<nav class="range-controls" aria-label="Performance date ranges">
+{% for range in ('1M','3M','6M','YTD','1Y','3Y','5Y','All') %}
+<a href="?range={{range}}&amp;currency={{currency}}&amp;month={{period|urlencode}}" {% if r.selected == range %}aria-current="true"{% endif %}>{{range}}</a>
+{% endfor %}
+<a href="#return-period" {% if r.selected == 'Custom' %}aria-current="true"{% endif %}>Custom</a>
+</nav>
+<p>Preset closing date <time datetime="{{r.preset_close}}">{{r.preset_close}}</time></p>
+{% if r.fixture %}<p class="msg">Fictional chart-testing dataset. Prices, exchange rates and activity are synthetic.</p>{% endif %}
+{% endif %}
+<script{% if g.get('p49_nonce') %} nonce="{{g.p49_nonce}}"{% endif %}>
+  const periodForm = document.getElementById('return-period');
+  function checkRange(){
+    const {start, end} = periodForm.elements;
+    end.setCustomValidity(start.value && end.value && end.value <= start.value
+      ? 'Choose a closing date after the opening date.' : '');
+  }
+  periodForm.addEventListener('input',checkRange);
+</script>
+{% if r.missing %}<div class="msg" role="status">Returns unavailable. Add exact-date <a href="/prices">prices</a> or <a href="/fx-rates">verified FX</a>.
+<details {% if r.missing|length <= 3 %}open{% endif %}>
+<summary>Review missing inputs for {{r.missing|length}} {{'date' if r.missing|length==1 else 'dates'}}</summary>
+<ul>{% for gap in r.missing %}<li>{{gap}}</li>{% endfor %}</ul></details></div>{% endif %}
+<div class="grid account-summary">
+{% for title,key in [('Net gain','gain'),('Annualized XIRR','xirr'),('Linked TWR','twr')] %}
+<article><small>{{title}}</small><b>{% if key!='gain' and r[key] is not none %}{{money(r[key]*100)}}%{% else %}{{money(r[key])}}{% endif %}</b></article>
+{% endfor %}</div>
+{% if not r.missing %}<p>XIRR · {{r.x_note}}<br>TWR · {{r.t_note}}</p>{% endif %}
+<div class="grid account-summary">
+{% for title,key in [('Opening','opening'),('Net contributions','external'),('Closing','closing'),('Market & income','market'),('Currency effect','fx_gain'),('Fees deducted','fees')] %}
+<article><small>{{title}}</small><b>{{money(r[key])}}</b></article>
+{% endfor %}</div>
+{% if r.charts is defined %}
+{% include 'performance_charts.html' %}
+{% else %}
+<div class="line"><h2 id="dated-values">Portfolio value by date</h2>
+<a href="/reconciliation?as_of={{r.end}}">Reconcile closing balances →</a></div>
+<p>Each bar shows the size of the closing balance in SGD. Negative balances carry a minus sign. Net flow includes deposits and withdrawals.</p>
+<div class="table-scroll chart" tabindex="0" role="region" aria-labelledby="dated-values"><table>
+<thead><tr><th scope="col">Close</th><th scope="col">Value · SGD</th><th scope="col" class="cash">Net flow</th></tr></thead>
+<tbody>{% for day,nav,flow in r.points %}
+<tr><th scope="row">{{day}}</th><td>{{money(nav)}}{% if nav is not none %}
+<div class="track" aria-hidden="true"><div style="width:{{(nav|abs)*100/r.scale}}%;background:{{'#a83644' if nav<0 else '#007666'}}"></div></div>{% endif %}</td><td class="cash">{{money(flow)}}</td></tr>
+{% endfor %}</tbody></table></div>
+{% endif %}
+<details><summary>How returns are calculated</summary>
+<p>New cash balances, opening units at market value, household income and spending, deposits and withdrawals count as end-of-day flows after the opening close. Trades, transfers, conversions, interest and dividends stay inside the portfolio.</p>
+<p>Currency effect uses prior cash and assets at the change in exchange rate. Market and income includes execution differences at closing rates. Subtract trade and conversion fees once to reconcile to net gain. Opening cost fees belong to prior basis. Figures round independently to cents.</p>
+<p>Each activity or recorded price date requires dated marks for open assets and verified rates for currency exposure. XIRR seeks one annual rate matching investor cash flows. No solution or multiple solutions make it unavailable. TWR links returns between closes after removing flows.</p></details>
+</section><h2>Monthly activity</h2>

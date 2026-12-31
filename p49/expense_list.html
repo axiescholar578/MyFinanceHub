@@ -1,0 +1,100 @@
+{% set expenses = expense_view %}
+<form class="grid" action="/expenses" aria-label="Filter expense records">
+  <label>Month <input type="month" name="month" value="{{expenses.month}}" required></label>
+  <label>Currency <select name="currency">
+    {% for code in options.currency %}<option {{'selected' if code == expenses.currency}}>{{code}}</option>{% endfor %}
+  </select></label>
+  <label>Category <select name="category"><option value="">All categories</option>
+    {% for category in expenses.categories %}<option value="{{category.casefold()}}" {{'selected' if expenses.category == category.casefold()}}>{{category}}</option>{% endfor %}
+  </select></label>
+  <label>Account <select name="account" id="expense-filter-account"><option value="">All accounts</option>
+    {% for id, account in expenses.accounts.items() %}<option value="{{id}}" data-currency="{{account.currency}}" {{'selected' if expenses.account == id}}>{{account.name}}</option>{% endfor %}
+  </select></label>
+  <label>From <input type="date" name="from" value="{{expenses.start}}"></label>
+  <label>To <input type="date" name="to" value="{{expenses.end}}"></label>
+  <label>Search <input type="search" name="q" value="{{expenses.query}}" placeholder="Description, category or remarks"></label>
+  <label>Sort <select name="sort">{% for order, label in expenses.sort_options.items() %}
+    <option value="{{order}}" {{'selected' if expenses.order == order}}>{{label}}</option>{% endfor %}
+  </select></label>
+  <label>Rows per page <select name="show">{% for size in expenses.page_sizes %}
+    <option {{'selected' if expenses.page_size == size}}>{{size}}</option>{% endfor %}
+  </select></label>
+  <button>Apply filters</button>
+  <a href="/expenses">Reset filters</a>
+</form>
+{% for error in expenses.errors %}<div class="msg" role="status">{{error}}</div>{% endfor %}
+<div class="grid account-summary">
+  <article><small>Monthly expenses · {{expenses.month}}</small><b>{{expenses.currency}} {{money(expenses.monthly_total)}}</b><p>{{expenses.monthly_count}} expense{{'' if expenses.monthly_count == 1 else 's'}}</p></article>
+  <article><small>Filtered records</small><b>{{expenses.currency}} {{money(expenses.filtered_total)}}</b><p>{{expenses.count}} matching expense{{'' if expenses.count == 1 else 's'}}</p></article>
+</div>
+<section class="chart" aria-labelledby="expense-category-chart">
+  <h2 id="expense-category-chart">Monthly spending by category</h2>
+  {% if expenses.breakdown %}
+  <div class="table-scroll" role="region" aria-labelledby="expense-category-chart" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">Category</th><th scope="col">Share of expenses</th><th scope="col" class="cash">Amount</th></tr></thead>
+    <tbody>{% for category, amount, share in expenses.breakdown %}
+    <tr><th scope="row">{{category}}</th><td><meter style="width:100%" min="0" max="100" value="{{share}}" aria-label="{{category}} share">{{share}}</meter> {{'{:.1f}%'.format(share)}}</td>
+      <td class="cash">{{expenses.currency}} {{money(amount)}}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p>No {{expenses.currency}} expenses recorded for {{expenses.month}}.</p>{% endif %}
+</section>
+<section aria-labelledby="expense-budget-table">
+  <div class="line"><h2 id="expense-budget-table">Budget versus actual spending</h2><a href="/budgets?month={{expenses.month}}">View budgets</a></div>
+  {% if expenses.currency != 'SGD' %}<p>Monthly budgets are recorded in SGD. Select SGD to compare budget and actual spending.</p>
+  {% elif not expenses.budgets %}<p>No category budgets recorded for {{expenses.month}}.</p>
+  {% else %}
+  <p>Budget actuals count expenses posted in SGD only.</p>
+  <div class="table-scroll" role="region" aria-labelledby="expense-budget-table" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">Category</th><th scope="col" class="cash">Budget</th><th scope="col" class="cash">Actual</th><th scope="col" class="cash">Remaining</th><th scope="col">Budget used</th></tr></thead>
+    <tbody>{% for budget in expenses.budgets %}
+    {% set limit = decimal(budget.limit) %}
+    {% set used = budget.spent * 100 / limit if limit > 0 else none %}
+    <tr><th scope="row">{{budget.category}}</th><td class="cash">SGD {{money(limit)}}</td><td class="cash">SGD {{money(budget.spent)}}</td>
+      <td class="cash">SGD {{money(budget.remaining)}}</td><td>
+      {% if used is none %}No positive budget{% else %}
+      <meter min="0" max="100" value="{{[used,100]|min}}" aria-label="{{budget.category}} budget used"></meter> {{'{:.1f}%'.format(used)}}
+      {% if used > 100 %}<span class="bad">Over budget</span>{% elif used >= 80 %}Near limit{% endif %}
+      {% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+<section aria-labelledby="expense-records">
+  <h2 id="expense-records">Expense records</h2>
+  {% if expenses.records %}
+  <div class="table-scroll" role="region" aria-labelledby="expense-records" tabindex="0">
+  <table>
+    <thead><tr>{% for column in ['Date','Category','Subcategory','Account','Amount','Description','Remarks'] + ([] if p52_read_only else ['Actions']) %}
+      <th scope="col" {{'class=cash' if column == 'Amount'}}>{{column}}</th>{% endfor %}</tr></thead>
+    <tbody>{% for id, row in expenses.records %}
+    <tr><td>{{row.date}}</td><th scope="row">{{row.category}}</th><td>{{row.subcategory or '—'}}</td><td>{{options.account.get(row.account, 'Unavailable')}}</td>
+      <td class="cash">{{row.currency}} {{money(decimal(row.amount))}}</td><td style="white-space:normal;min-width:12ch">{{row.description or '—'}}</td>
+      <td style="white-space:normal;min-width:11ch">{{row.notes or '—'}}</td>
+      {% if not p52_read_only %}<td>{% if row.legacy %}Source #{{row.source_id}}{% else %}<a href="/expenses?edit={{id}}&amp;month={{expenses.month}}&amp;currency={{expenses.currency}}" aria-label="Edit {{row.category}} expense on {{row.date}}">Edit</a>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% if expenses.page_count > 1 %}<p class="line">
+    {% if expenses.page_index > 1 %}<a href="?{{expenses.filter_params|urlencode}}&amp;page={{expenses.page_index - 1}}#expense-records">Previous page</a>{% endif %}
+    <span>Page {{expenses.page_index}} of {{expenses.page_count}}</span>
+    {% if expenses.page_index < expenses.page_count %}<a href="?{{expenses.filter_params|urlencode}}&amp;page={{expenses.page_index + 1}}#expense-records">Next page</a>{% endif %}
+  </p>{% endif %}
+  {% else %}<p>No expenses match the selected filters.</p>{% endif %}
+</section>
+<script{% if g.get('p49_nonce') %} nonce="{{g.p49_nonce}}"{% endif %}>
+  (() => {
+    const account = document.getElementById('expense-filter-account');
+    const currency = account.form.elements.currency;
+    const updateAccounts = () => {
+      for (const option of account.options) {
+        const otherCurrency = option.value && option.dataset.currency !== currency.value;
+        option.hidden = option.disabled = Boolean(otherCurrency);
+      }
+      if (account.selectedOptions[0]?.disabled) account.value = '';
+    };
+    currency.addEventListener('change', updateAccounts);
+    updateAccounts();
+  })();
+</script>

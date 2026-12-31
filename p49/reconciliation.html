@@ -1,0 +1,54 @@
+<p>Compare the local ledger with an independent replay of recorded transactions through the selected close. All accounts are included. This check cannot detect entries missing from both histories.</p>
+<form method="get" class="grid">
+  <label>Closing date<input type="date" name="as_of" value="{{as_of}}" max="{{today}}" required></label>
+  <button>Reconcile</button>
+</form>
+<section aria-labelledby="checks">
+  <h2 id="checks">{{audit.issues|length}} discrepancies · {{audit.missing|length}} missing inputs</h2>
+  {% if not audit.issues and not audit.missing %}<p>All available ledger checks agree.</p>{% endif %}
+  {% for finding in audit.issues %}<p class="bad">{{finding}}</p>{% endfor %}
+  {% if audit.missing %}
+    <p>Some checks are incomplete. Enter dated <a href="/prices">prices</a> and <a href="/fx-rates">verified FX</a> to finish.</p>
+    <ul>{% for item in audit.missing %}<li>{{item}}</li>{% endfor %}</ul>
+  {% endif %}
+  {% for warning in audit.warnings %}<p class="msg">{{warning}}</p>{% endfor %}
+</section>
+<div class="grid account-summary">
+  {% for label,value in [('Replayed net worth',audit.net_worth),('Cash',audit.cash),('Holdings',audit.assets)] %}
+    <article><small>{{label}} · SGD</small><b>{{money(value)}}</b></article>
+  {% endfor %}
+</div>
+<section>
+  <h2 id="cash-and-transfers">Cash and transfers</h2>
+  {% if audit.accounts %}
+  <p>Movements run from each account’s opening date through the selected close in the account currency.
+    The fee columns show amounts already included in the net trades and conversions.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="cash-and-transfers">
+    <table><thead><tr><th scope="col">Account</th><th scope="col">Currency</th>
+      {% for label in ['Opening cash','Income','Expenses','Net transfers','Net conversions','Net trades','Net investment funding','Dividends','Interest','Trading fees included','Conversion fees included','Replayed close','Ledger close','Cash SGD'] %}
+      <th scope="col">{{label}}</th>
+      {% endfor %}
+    </tr></thead>
+    <tbody>{% for a in audit.accounts %}
+      <tr><th scope="row">{{a.name}}</th><td>{{a.currency}}</td>
+        {% for field in ['opening','income','expenses','transfers','conversions','trading','funding','dividends','interest','trading_fees','conversion_fees','expected','actual','market'] %}
+        <td class="cash">{{money(a[field])}}</td>
+        {% endfor %}
+      </tr>
+    {% endfor %}</tbody></table>
+  </div>
+  {% else %}<p>No accounts open at this date.</p>{% endif %}
+</section>
+<section>
+  <h2 id="reconciled-positions">Positions and profit or loss</h2>
+  {% if audit.positions %}
+  <p>Realized gains include selling fees. Remaining cost includes acquisition fees. SGD gains use dated acquisition costs. Distributions are checked separately.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="reconciled-positions">
+    <table><thead><tr><th scope="col">Holding</th><th scope="col">Units</th><th scope="col">Currency</th><th scope="col">Cost</th><th scope="col">Realized</th><th scope="col">Unrealized</th><th scope="col">Value SGD</th><th scope="col">Realized SGD</th><th scope="col">Unrealized SGD</th></tr></thead>
+    <tbody>{% for p in audit.positions %}
+      <tr><th scope="row">{{p.name}}</th><td>{{p.units}}</td><td>{{p.currency}}</td>
+      {% for amount in [p.basis,p.realized,p.unrealized,p.market,p.realized_sgd,p.unrealized_sgd] %}<td>{{money(amount)}}</td>{% endfor %}</tr>
+    {% endfor %}</tbody></table>
+  </div>
+  {% else %}<p>No holdings recorded through this date.</p>{% endif %}
+</section>

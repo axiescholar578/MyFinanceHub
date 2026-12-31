@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ 'Market data' if kind=='market' else 'Optional cash balances' }} | MyFinanceHub</title>
+<style>
+body{font:16px system-ui;color:#163445;background:#f2f6f6;margin:0;padding:clamp(.8rem,4vw,3rem)}main{max-width:1450px;margin:auto}
+section,details{background:#fff;border:1px solid #cadbdc;border-radius:.8rem;padding:1rem;margin-bottom:1rem;overflow:auto}
+table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #dde8e9}
+button{background:#006d61;color:white;border:0;border-radius:.4rem;padding:.65rem;cursor:pointer}a{color:#006d61}
+form{margin:.7rem 0} input,select{font:inherit;padding:.35rem;border:1px solid #9eb6b7;border-radius:.25rem}
+</style>
+<main><p><a href="/">Dashboard</a> · <a href="/portfolio-dashboard">Portfolio dashboard</a> · <a href="/accounts">Accounts</a></p>
+{% for message in get_flashed_messages() %}<p role="status">{{message}}</p>{% endfor %}
+{% if kind=='cash' %}
+<h1>Optional cash balances</h1>
+<p>Start tracking any account when you have a verified balance. Enter cash held before the first posting on the chosen date. Earlier activity stays in the ledger and is already reflected in the baseline. Select Apply only for accounts you want to change. Blank clears tracking; enter 0 for a verified zero.</p>
+<form method="post"><input type="hidden" name="local_form_token" value="{{session.local_form_token}}"><input type="hidden" name="version" value="{{version}}">
+<section><table><thead><tr><th>Apply</th><th>Account</th><th>Currency</th><th>Opening cash</th><th>Cash tracking starts</th><th>Source</th></tr></thead><tbody>
+{% for key,account in accounts.items() %}<tr>
+<td><input aria-label="Apply to {{account.name}}" type="checkbox" name="apply" value="{{key}}"></td>
+<td>{{account.name}}</td><td>{{account.currency}}</td>
+<td><input aria-label="Opening cash for {{account.name}}" name="amount_{{key}}" inputmode="decimal" placeholder="Unavailable" value="{{account.opening_balance if account.opening_balance is not none else ''}}"></td>
+<td><input aria-label="Opening date for {{account.name}}" name="date_{{key}}" type="date" value="{{account.cash_baseline_date or (account.opening_balance_date if account.opening_balance is not none else today)}}"></td>
+<td>{{account.opening_evidence or ('Not tracked' if account.opening_balance is none else 'Working ledger')}}</td></tr>{% endfor %}
+</tbody></table></section><button>Save selected openings</button></form>
+{% else %}
+<h1>Market data</h1>
+<section>
+<form method="post"><input type="hidden" name="local_form_token" value="{{session.local_form_token}}"><button name="action" value="refresh">Refresh Market Data</button></form>
+{% if hosted %}<p>Signing in checks for outdated market data. You can also refresh manually.</p>{% else %}
+<form method="post"><input type="hidden" name="local_form_token" value="{{session.local_form_token}}">
+<label>Automatic refresh <select name="hours">{% for hours in (0,6,12,24,48) %}<option value="{{hours}}" {{'selected' if settings.hours==hours}}>{{hours ~ ' hours' if hours else 'Off'}}</option>{% endfor %}</select></label>
+<button name="action" value="schedule">Save schedule</button></form>
+<p>Scheduled refresh runs while this local application is open.</p>{% endif %}<p>Prices use completed market sessions, published fund NAVs or the verified ASB fixed unit price. ASB distributions remain separate from unit price. FX uses published reference rates.</p>
+{% if running %}<p role="status">Refresh in progress. Reload this page to see the result.</p>{% endif %}
+{% if settings.error %}<p>Latest refresh failed: {{settings.error}}.</p>{% endif %}
+{% if settings.last_attempt %}<p>Last attempt {{settings.last_attempt}} · {{settings.prices_received|default(0)}} prices and {{settings.fx_received|default(0)}} FX observations received.</p>{% endif %}
+<p><a href="/prices?edit=new">Enter a price manually</a> · <a href="/fx-rates?edit=new">Enter an FX rate manually</a></p>
+</section>
+{% if snapshot %}<section>
+<h2>Latest valuation snapshot</h2>
+<p>{{snapshot.captured_at}} · {{snapshot.coverage.covered}} of {{snapshot.coverage.total}} active positions valued in SGD. Quote dates can differ by market.</p>
+<p>Full portfolio market value: {% if snapshot.coverage.portfolio_sgd is not none %}SGD {{'%.2f'|format(decimal(snapshot.coverage.portfolio_sgd))}}{% else %}Unavailable{% endif %}.
+{% if snapshot.coverage.known_sgd is not none %}Covered positions: SGD {{'%.2f'|format(decimal(snapshot.coverage.known_sgd))}}.{% endif %}</p>
+{% if snapshot.coverage.translated_basis is defined and snapshot.coverage.translated_basis is not none %}
+<p>Covered cost basis at valuation FX: SGD {{'%.2f'|format(decimal(snapshot.coverage.translated_basis))}}.
+Covered unrealized P/L at valuation FX: SGD {{'%.2f'|format(decimal(snapshot.coverage.translated_gain))}}.
+These translations do not measure FX gain since acquisition.</p>{% endif %}
+{% if snapshot.coverage.allocation %}<p>Allocation of covered value: {% for name,weight in snapshot.coverage.allocation.items() %}{{name}} {{'%.1f'|format(decimal(weight))}}%{{' · ' if not loop.last}}{% endfor %}</p>{% endif %}
+<table><thead><tr>{% for column in ('Asset','Class','Currency','Units','Cost basis','Price','Quote date','Source','Market value','Unrealized P/L','Return %','FX to SGD','FX date','SGD value') %}<th>{{column}}</th>{% endfor %}</tr></thead><tbody>
+{% for row in snapshot.rows %}<tr>{% for key in ('symbol','asset_class','currency','units','basis','price','quote_day','source','value','gain','return_pct','fx','fx_day','sgd_value') %}
+<td>{% if row.get(key) is none %}Unavailable{% elif key in ('basis','value','gain','return_pct','sgd_value') %}{{'%.2f'|format(decimal(row[key]))}}{% else %}{{row[key]}}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></section>{% endif %}
+<details><summary>Data quality and provider coverage</summary>
+<table><thead><tr><th>Position ID</th><th>Asset ID</th><th>Ticker</th><th>Asset class</th><th>Currency</th><th>Exchange / source</th></tr></thead>
+<tbody>{% for key,item in instruments.items() %}<tr><td>{{key}}</td><td>{{item.asset_id}}</td><td>{{item.ticker}}</td><td>{{item.class}}</td><td>{{item.currency}}</td><td>{{item.mapping[2] ~ ' · ' ~ item.mapping[0] if item.mapping else item.reason}}</td></tr>{% endfor %}</tbody></table>
+{% if snapshot and snapshot.failures %}<ul>{% for source,error in snapshot.failures.items() %}<li>{{source}} · {{error}}</li>{% endfor %}</ul>{% endif %}
+</details>
+{% endif %}</main></html>

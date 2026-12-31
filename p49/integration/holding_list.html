@@ -1,0 +1,90 @@
+<form class="grid investment-filters" aria-label="Filter holdings">
+  <label>Currency
+    <select name="currency"><option value="All" {% if currency=='All' %}selected{% endif %}>All currencies</option>
+      {% for code in options.currency %}<option {% if currency==code %}selected{% endif %}>{{code}}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Search <input type="search" name="q" value="{{q}}" placeholder="Asset or investment account"></label>
+  <button>Apply filters</button><a href="/holdings">Reset</a>
+</form>
+{% if warnings %}<details class="msg"><summary>Data quality ? {{warnings|unique|list|length}} items</summary><ul>{% for warning in warnings|unique %}<li>{{warning}}</li>{% endfor %}</ul></details>{% endif %}
+{% if holdings.rows %}
+<div class="grid investment-metrics">{% for label,amount in metrics.items() %}
+  <article><small>{{label}}</small><b>{{money(amount)}}</b></article>
+{% endfor %}</div>
+{% endif %}
+<section>
+  <div class="line"><h2 id="record-list">Positions · {{holdings.rows|length}}</h2><a href="/market-import">Review a market data import</a></div>
+  <p>Latest dated observations through {{today}} are shown with their source. Marks more than {{holdings.stale_after_days}} calendar days old are flagged as stale. Dated reports require an exact-date price and verified FX.</p>
+  {% if holdings.rows %}
+  <p class="table-scroll-help" id="holding-table-help">Scroll across the table for market evidence{% if not p52_read_only %} and update actions{% endif %}.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="record-list" aria-describedby="holding-table-help">
+    <table class="investment-table holdings-table">
+      <thead><tr>
+        <th scope="col">Asset</th><th scope="col">Account</th><th scope="col" class="cash">Units</th>
+        <th scope="col" class="cash">Average cost</th><th scope="col" class="cash">Cost basis</th>
+        <th scope="col">Price evidence</th><th scope="col">FX evidence</th><th scope="col">Details</th>
+      </tr></thead>
+      <tbody>
+      {% for row in holdings.rows %}
+        <tr>
+          <th scope="row" class="investment-symbol">{{row.symbol}}</th>
+          <td class="investment-account">{{row.account_name}}<br>{{row.currency}}</td>
+          <td class="cash">{{market_decimal(row.units)}}</td>
+          <td class="cash">{{market_amount(row.currency, row.average_cost, true)}}</td>
+          <td class="cash">{{market_amount(row.currency, row.basis)}}</td>
+          <td class="market-evidence">
+            <span class="market-status {{'market-attention' if row.price_status!='Current'}}">{{row.price_status}}</span>
+            {% if row.quote %}
+            <div>{{market_amount(row.currency, row.quote.price, true)}} · <time datetime="{{row.quote.date}}">{{row.quote.date}}</time></div>
+            <div class="market-source">{{row.quote.source}}</div>
+            {% endif %}
+            {% if row.price_status!='Current' and row.manual_price is not none %}
+            <div>Manual current price {{market_amount(row.currency, row.manual_price, true)}} · undated</div>
+            {% endif %}
+            {% if not p52_read_only %}<a href="{{row.price_action}}">Update market price<span class="sr-only"> for {{row.symbol}}</span></a>{% endif %}
+          </td>
+          <td class="market-evidence">
+            {% if row.currency=='SGD' %}SGD base currency
+            {% else %}
+            <span class="market-status {{'market-attention' if row.fx_status!='Current'}}">{{row.fx_status}}</span>
+            {% if row.latest_fx %}
+            <div>{{row.latest_fx.base}}/{{row.latest_fx.quote}} {{market_decimal(row.latest_fx.rate)}}</div>
+            <div><time datetime="{{row.latest_fx.date}}">{{row.latest_fx.date}}</time> · <span class="market-source">{{row.latest_fx.source}}</span></div>
+            {% endif %}
+            {% if row.draft_fx_today %}<div>Draft for {{today}} awaits verification</div>{% endif %}
+            {% if not p52_read_only %}<a href="{{row.fx_action}}">Update exchange rate<span class="sr-only"> for {{row.currency}}</span></a>{% endif %}
+            {% endif %}
+          </td>
+          <td>
+            {% if not p52_read_only %}<a href="/holdings?edit={{row.id}}" aria-label="Edit {{row.symbol}}">Edit</a>{% endif %}
+            <details class="investment-details"><summary aria-label="Position details for {{row.symbol}}">Valuation</summary>
+              <dl>
+                <dt>Asset class</dt><dd>{{row.asset_class}}</dd>
+                <dt>Platform</dt><dd>{{row.platform}}</dd>
+                <dt>Opening date</dt><dd>{{row.date}}</dd>
+                <dt>Market value</dt><dd>{{market_amount(row.currency, row.value)}}</dd>
+                <dt>Unrealized P&amp;L</dt><dd>{{market_amount(row.currency, row.unrealized)}}</dd>
+                <dt>Unrealized return</dt><dd>{{money(row.unrealized_pct)}}{{'%' if row.unrealized_pct is not none}}</dd>
+                <dt>SGD cost basis</dt><dd>{{market_amount('SGD', row.sgd_basis)}}</dd>
+                <dt>SGD market value</dt><dd>{{market_amount('SGD', row.sgd_value)}}</dd>
+                <dt>SGD unrealized P&amp;L</dt><dd>{{market_amount('SGD', row.sgd_unrealized)}}</dd>
+              </dl>
+            </details>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p>No matching holdings. Clear filters{% if not p52_read_only %} or add a holding{% endif %}.</p>{% endif %}
+</section>
+{% if bars %}
+<section>
+  <h2>Allocation by market value (SGD)</h2>
+  {% for asset_class,amount in bars.items() %}
+  <div class="line">{{asset_class}}{{market_amount('SGD', amount)}}</div>
+  <div class="track" aria-hidden="true"><div style="width:{{amount|abs*100/scale}}%"></div></div>
+  {% endfor %}
+</section>
+{% endif %}

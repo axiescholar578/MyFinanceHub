@@ -1,0 +1,225 @@
+{% macro plot(id, label, shorter=false) %}
+<div class="{{'short-chart' if shorter else ''}}">
+  <div class="chart-legend" id="{{id}}-legend" aria-label="Toggle chart series"></div>
+  <canvas id="{{id}}" tabindex="0" aria-label="{{label}}. Use left and right arrow keys to inspect dates. The same figures are in the data table below."></canvas>
+  <div class="chart-tip" id="{{id}}-tip" aria-live="polite">Point to the chart or use the arrow keys to inspect values.</div>
+</div>
+{% endmacro %}
+{% macro series_table(caption, labels, items, percent=-1) %}
+<details><summary>{{caption}} data table</summary>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="{{caption}}">
+    <table><caption class="sr-only">{{caption}}</caption>
+    <thead><tr><th scope="col">Period</th>{% for label in labels %}<th scope="col">{{label}}</th>{% endfor %}</tr></thead>
+    <tbody>{% for point in items %}<tr><th scope="row">{{point[0]}}</th>{% for value in point[1:] %}
+      <td>{% if value is none %}Unavailable{% elif loop.index0 == percent %}{{money(value)}}%{% else %}SGD {{money(value)}}{% endif %}</td>
+    {% endfor %}</tr>{% endfor %}</tbody></table>
+  </div>
+</details>
+{% endmacro %}
+{% set growth_labels = ['Cash-inclusive NAV','Net external contributions','Exact-date holdings value','Brokerage cash'] + (['Saved investment valuation'] if r.saved_investment_series else []) %}
+{% set annual_labels = ['Realized profit or loss','Change in unrealized profit or loss','Dividends and interest','FX gain or loss','Investment fees','Conversion execution effect','Net gain or loss'] %}
+<article class="p50-chart" aria-labelledby="growth-heading">
+  <h3 id="growth-heading">Portfolio Growth</h3>
+  <p>Values in SGD. Contributions accumulate after the selected opening close. Cash-inclusive NAV includes household cash where tracked for all applicable accounts. {% if r.saved_investment_series %}Saved investment valuations use verified prices available at capture. Cash tracking is optional and does not affect this series.{% endif %}</p>
+  {{plot('portfolio-growth', 'Portfolio value, holdings, brokerage cash and contributions in SGD')}}
+  {{series_table('Portfolio Growth', growth_labels, r.charts.growth)}}
+  <a href="/reconciliation?as_of={{r.end}}">Reconcile closing balances</a>
+</article>
+<article class="p50-chart" aria-labelledby="returns-heading">
+  <h3 id="returns-heading">Investment Returns</h3>
+  <p>Annualized XIRR for the selected period <strong>{{'Unavailable' if r.xirr is none else money(r.xirr*100) ~ '%'}}</strong></p>
+  {{plot('return-twr', 'Cumulative time-weighted return percent', true)}}
+  {{plot('return-gain', 'Cumulative investment gain or loss in SGD', true)}}
+  {{series_table('Investment Returns', ['Cumulative TWR','Cumulative gain or loss'], r.charts.returns, 0)}}
+</article>
+<article class="p50-chart" aria-labelledby="annual-heading">
+  <h3 id="annual-heading">Annual Performance</h3>
+  <p>SGD by calendar year within the selected dates. A year requires evidenced opening, closing and intervening samples. Fees are deducted once. Any conversion execution effect appears separately.</p>
+  {{plot('annual-performance', 'Annual contribution by component in SGD')}}
+  {{series_table('Annual Performance', annual_labels, r.charts.annual)}}
+</article>
+<script nonce="{{g.p49_nonce}}">
+(() => {
+  const {growth, returns, annual} = {{r.charts|tojson}};
+  const palette = ['#00695b','#6651a6','#205da5','#a84b17','#b42e4c','#54636b','#182d38'];
+  const money = new Intl.NumberFormat('en-SG', {style: 'currency', currency: 'SGD', currencyDisplay: 'code'});
+  const percent = new Intl.NumberFormat('en-SG', {maximumFractionDigits: 2});
+  const tick = new Intl.NumberFormat('en-SG', {notation: 'compact', maximumFractionDigits: 1});
+  const format = (value, isPercent) => value === null ? 'Unavailable' : isPercent ? `${percent.format(value)}%` : money.format(value);
+
+  function drawChart(id, data, labels, {bars = false, isPercent = false} = {}) {
+    const canvas = document.getElementById(id);
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const tip = document.getElementById(`${id}-tip`);
+    const legend = document.getElementById(`${id}-legend`);
+    const active = labels.map((_, series) => data.some(row => row[series + 1] !== null));
+    const dates = data.map(row => bars ? Number(row[0]) : Date.parse(row[0]));
+    let positions = [];
+    let selected = -1;
+
+    function select(index) {
+      selected = index;
+      const row = data[index];
+      tip.textContent = row ? row[0] + ' · ' + labels.map((label, series) =>
+        `${label} ${format(row[series+1], isPercent)}`).filter((_, series) => active[series]).join(' · ')
+        : 'Point to the chart or use the arrow keys to inspect values.';
+      redraw();
+    }
+
+    labels.forEach((label, series) => {
+      const button = document.createElement('button');
+      const swatch = document.createElement('i');
+      swatch.style.background = palette[series];
+      swatch.setAttribute('aria-hidden', 'true');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(active[series]));
+      button.disabled = !active[series] && data.every(row => row[series + 1] === null);
+      button.append(swatch, label);
+      button.addEventListener('click', () => {
+        active[series] = !active[series];
+        button.setAttribute('aria-pressed', String(active[series]));
+        select(selected);
+      });
+      legend.append(button);
+    });
+
+    function redraw() {
+      const {width, height} = canvas.getBoundingClientRect();
+      if (!width || !height) return;
+      const resolution = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * resolution);
+      canvas.height = Math.round(height * resolution);
+      context.scale(resolution, resolution);
+      const left = width < 400 ? 47 : 62;
+      const right = width - 18;
+      const top = 15;
+      const bottom = height - 34;
+      let smallest = bars ? 0 : Infinity;
+      let largest = bars ? 0 : -Infinity;
+      data.forEach(row => labels.forEach((_, series) => {
+        const value = row[series + 1];
+        if (active[series] && value !== null) {
+          smallest = Math.min(smallest, value);
+          largest = Math.max(largest, value);
+        }
+      }));
+      if (smallest === Infinity || largest === -Infinity || !active.some(Boolean) ||
+          !data.some(row => row.slice(1).some((value, index) => active[index] && value !== null))) {
+        context.fillStyle = '#52656a';
+        context.font = '14px system-ui';
+        context.textAlign = 'center';
+        context.fillText('No evidenced values to display', width / 2, height / 2);
+        positions = [];
+        return;
+      }
+      const padding = (largest - smallest) * .06 || Math.max(1, Math.abs(largest) * .06);
+      const min = smallest - padding;
+      const max = largest + padding;
+      const y = value => bottom - (value - min) / (max - min) * (bottom - top);
+      const step = (right - left) / Math.max(1, data.length);
+      const span = dates.at(-1) - dates[0];
+      positions = dates.map((value, index) => bars ? left + step * (index + .5)
+        : left + (span ? (value - dates[0]) / span : .5) * (right - left));
+      context.font = '12px system-ui';
+      context.fillStyle = '#40545a';
+      context.textAlign = 'right';
+      context.textBaseline = 'middle';
+      for (let level = 0; level <= 4; level++) {
+        const value = min + (max - min) * level / 4;
+        const row = y(value);
+        context.strokeStyle = '#dae4e2';
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(left, row);
+        context.lineTo(right, row);
+        context.stroke();
+        context.fillText(`${tick.format(value)}${isPercent ? '%' : ''}`, left - 6, row);
+      }
+      context.textBaseline = 'top';
+      const dateCount = Math.min(data.length, Math.max(2, Math.floor((right - left) / 100)));
+      const dateIndex = dateCount === 1 ? [0] : Array.from({length: dateCount}, (_, index) =>
+        Math.round(index * (data.length - 1) / (dateCount - 1)));
+      let lastLabel = -Infinity;
+      for (const index of dateIndex) {
+        const x = positions[index];
+        if (x - lastLabel < (bars ? 35 : 78)) continue;
+        context.textAlign = index === 0 && !bars ? 'left' : index === data.length - 1 && !bars ? 'right' : 'center';
+        context.fillText(data[index][0], x, bottom + 11);
+        lastLabel = x;
+      }
+      const visible = active.filter(Boolean).length;
+      const barWidth = Math.min(20, step * .78 / visible);
+      let groupIndex = 0;
+      labels.forEach((_, series) => {
+        if (!active[series]) return;
+        context.strokeStyle = context.fillStyle = palette[series];
+        context.lineWidth = 2;
+        let continues = false;
+        if (!bars) context.beginPath();
+        data.forEach((row, index) => {
+          const value = row[series + 1];
+          if (value === null) {
+            continues = false;
+            return;
+          }
+          const x = positions[index];
+          const rowY = y(value);
+          if (bars) {
+            context.fillRect(x + (groupIndex - visible / 2) * barWidth, Math.min(rowY, y(0)),
+              Math.max(1, barWidth - 1), Math.abs(y(0) - rowY));
+          } else if (continues) {
+            context.lineTo(x, rowY);
+          } else {
+            context.moveTo(x, rowY);
+          }
+          continues = true;
+        });
+        if (!bars) {
+          context.stroke();
+          data.forEach((row, index) => {
+            if (row[series + 1] !== null) {
+              context.beginPath();
+              context.arc(positions[index], y(row[series + 1]), data.length > 30 ? 1.7 : 3, 0, 2 * Math.PI);
+              context.fill();
+            }
+          });
+        }
+        groupIndex++;
+      });
+      if (selected >= 0) {
+        context.strokeStyle = '#253b42';
+        context.setLineDash([4, 4]);
+        context.beginPath();
+        context.moveTo(positions[selected], top);
+        context.lineTo(positions[selected], bottom);
+        context.stroke();
+      }
+    }
+
+    function inspectPointer(event) {
+      if (!positions.length) return;
+      const offset = event.clientX - canvas.getBoundingClientRect().left;
+      const nearest = positions.reduce((closest, x, index) =>
+        Math.abs(x - offset) < Math.abs(positions[closest] - offset) ? index : closest, 0);
+      if (nearest !== selected) select(nearest);
+    }
+    canvas.addEventListener('pointermove', inspectPointer);
+    canvas.addEventListener('pointerdown', inspectPointer);
+    canvas.addEventListener('keydown', event => {
+      if (!positions.length || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const target = event.key === 'Home' ? 0 : event.key === 'End' ? data.length - 1
+        : selected + (event.key === 'ArrowLeft' ? -1 : 1);
+      select(Math.min(data.length - 1, Math.max(0, target)));
+    });
+    new ResizeObserver(redraw).observe(canvas);
+    redraw();
+  }
+
+  drawChart('portfolio-growth', growth, {{growth_labels|tojson}});
+  drawChart('return-twr', returns.map(([day, rate]) => [day, rate]), ['Cumulative time-weighted return'], {isPercent: true});
+  drawChart('return-gain', returns.map(([day, , gain]) => [day, gain]), ['Cumulative investment gain or loss']);
+  drawChart('annual-performance', annual, {{annual_labels|tojson}}, {bars: true});
+})();
+</script>

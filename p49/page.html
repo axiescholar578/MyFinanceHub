@@ -1,0 +1,353 @@
+<!doctype html>
+{% set integrated = integrated|default(false) %}
+{% macro title(p) %}{{{'fx-rates':'FX Rates','prices':'Market Prices','conversions':'Currency Conversions'}.get(p, p|replace('-', ' ')|title)}}{% endmacro %}
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title(page)}} | MyFinanceHub</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f6;color:#163445;font:15px/1.5 system-ui}aside{position:fixed;inset:0 auto 0 0;width:232px;background:#102f40;color:white;padding:28px 16px;overflow:auto}strong{font-size:21px;letter-spacing:-.8px}nav{margin:30px 0}nav a{display:block;color:#dce9ef;padding:11px;border-radius:8px;font-weight:500}nav a:hover,.active{background:#225065;color:white}main{margin-left:232px;padding:4vw;max-width:1550px}a{color:#006d61;text-decoration:none;font-weight:650}a:hover{text-decoration:underline}h1{font-size:clamp(26px,3vw,38px);margin:6px 0 22px;letter-spacing:-1px}h2{font-size:19px;margin:0 0 16px}small,th{font-size:12px;letter-spacing:1px;text-transform:uppercase;font-weight:650;color:#536d79}aside small{color:#86dfcc;display:block;margin-top:8px}
+section,article{padding:22px;border:1px solid #dce6e9;border-radius:14px;background:white;margin:0 0 20px;overflow:auto}button,.btn{border:none;background:#007666;color:white;border-radius:8px;padding:11px 17px;font:600 14px system-ui;cursor:pointer}button:hover,.btn:hover{background:#105449}.danger{background:#a83644}.line,.grid{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.line{justify-content:space-between}.grid article{flex:1;min-width:170px}b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.bad{color:#b32d40}input,select{display:block;width:100%;border:1px solid #bfced4;border-radius:8px;padding:10px;font:inherit;background:white;color:inherit}label{font-weight:600;flex:1;min-width:190px}form.grid{align-items:end;margin-bottom:24px}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:13px 12px;border-bottom:1px solid #e8eef1}tr:hover{background:#f6fafb}.track{background:#edf3f4;border-radius:10px;height:10px;margin:6px 0 16px}.track div{height:100%;background:#149686;border-radius:10px}.msg{padding:14px;background:#fff2cb;border-radius:10px;margin-bottom:15px}p{color:#506775}details{margin:15px 0}summary{cursor:pointer;color:#a83644}
+@media(max-width:800px){aside{position:static;width:auto;padding:12px}nav{display:flex;overflow:auto;white-space:nowrap;margin:8px 0}main{margin:0;padding:18px}aside form{position:absolute;right:10px;top:10px}section{padding:14px}}
+
+.cash{text-align:right;font-variant-numeric:tabular-nums}
+.account-summary{align-items:stretch}
+.account-summary article{flex-basis:210px}
+.account-summary b{font-size:clamp(20px,2vw,26px);font-variant-numeric:tabular-nums}
+.account-summary article:first-child{border-top:4px solid #007666}
+.table-scroll{overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
+.table-scroll thead th{background:#f4f8f8}
+.table-scroll thead th:first-child,.table-scroll tbody th:first-child{border-radius:6px 0 0 6px}
+nav{margin:18px 0}
+nav a{line-height:1.3;padding:10px 11px}
+nav [aria-current]{box-shadow:inset 3px 0 #86dfcc}
+nav small{margin:14px 0 4px 11px}
+.mobile-nav{display:none}
+.skip{position:fixed;top:-5rem;left:8px;background:white;padding:12px;z-index:1}
+.skip:focus{top:8px}
+:focus-visible{outline:3px solid #007666;outline-offset:2px}
+aside :focus-visible{outline-color:#86dfcc}
+main{overflow-wrap:anywhere}
+section,article,label,.grid>*,.line>*{max-width:100%}
+label{min-width:min(100%,200px)}
+.grid article{min-width:min(100%,175px);margin-bottom:0}
+.grid:has(article){margin-bottom:20px;align-items:stretch}
+input,select,textarea,button,.btn{min-height:44px}
+input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px;min-width:0;max-width:100%;font-weight:400}
+input[type="checkbox"],input[type="radio"]{display:inline;width:auto;min-height:0;accent-color:#007666}
+textarea{width:100%;border:1px solid #bfced4;border-radius:8px;padding:10px;color:inherit}
+input:read-only:not([type="checkbox"]):not([type="radio"]){background:#f2f6f6}
+:user-invalid{border-color:#b32d40}
+button:disabled{opacity:.6;cursor:not-allowed}
+summary{color:#006d61;font-weight:600;padding:6px 0}
+.remove summary{color:#a83644}
+.msg{border-left:4px solid #b57600}
+.msg ul{padding-left:20px}
+.chart .track{margin:4px 0 2px}
+.chart th,.chart td{font-variant-numeric:tabular-nums}
+.chart tbody th{letter-spacing:0;font-size:14px}
+.review-layout{padding:28px clamp(18px,2.2vw,40px);font-size:16px;max-width:none}
+.review-layout h1{margin-bottom:18px}
+.review-layout h2{font-size:20px}
+.review-layout thead th{font-size:13px;letter-spacing:.025em;text-transform:none}
+.review-layout .table-scroll{border-radius:8px;position:relative}
+.review-layout .table-scroll th,.review-layout .table-scroll td{padding:12px 10px;vertical-align:top}
+.review-layout .table-scroll [scope=row]{font-size:inherit;text-transform:none;letter-spacing:normal}
+.review-layout form.grid{gap:12px}
+.review-layout form.grid>label{min-width:min(100%,180px)}
+.review-layout .investment-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));align-items:end}
+.review-layout .investment-filters>label{min-width:0}
+.review-layout .investment-table .investment-account,.review-layout .investment-table .investment-symbol,.review-layout .market-source{white-space:normal;min-width:9ch;max-width:24ch}
+.review-layout .investment-table .investment-account{min-width:13ch}
+.review-layout .investment-details{margin:2px 0}
+.review-layout .investment-details dl{margin:4px 0;white-space:normal;min-width:16ch}
+.review-layout .investment-details dd{margin:0 0 4px;color:#506775}
+.review-layout .market-evidence p{margin:4px 0;font-size:14px}
+.review-layout .market-status{display:inline-block;font-size:13px;font-weight:600}
+.review-layout .market-attention{color:#8d4100}
+.review-layout .table-scroll-help{display:none}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:800px){
+  .desktop-nav{display:none}
+  .mobile-nav{display:block;margin:8px 0 0}
+  .mobile-nav summary{color:white;padding:10px 12px;background:#225065;border-radius:8px}
+  .mobile-nav nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;white-space:normal}
+  .mobile-nav small{grid-column:1/-1}
+  .mobile-nav a{min-height:44px}
+  aside form{position:static}
+  aside{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+  aside>small{margin:0}
+  aside>form{grid-column:2;grid-row:1/3}
+  .mobile-nav{grid-column:1/-1}
+  td,th{padding:11px 8px}
+  .table-scroll a{display:inline-block;padding:8px}
+  .grid{gap:10px}
+  .grid article{padding:14px}
+  article b{font-size:21px}
+  .review-layout{padding:16px}
+  .review-layout .table-scroll th,.review-layout .table-scroll td{padding:10px 8px}
+  .review-layout .table-scroll-help{display:block;font-size:14px}
+}
+@media(max-width:480px){
+  main{padding:14px}
+  form.grid>label{flex-basis:100%}
+  form.grid>button{flex:1}
+  form.grid>a{padding:10px}
+  .chart table{white-space:normal;table-layout:fixed}
+  .chart th,.chart td{padding:10px 3px;font-size:13px;letter-spacing:0}
+  .chart tbody th{font-size:12px}
+  .chart th:first-child{width:32%}
+  .chart th:nth-child(2){width:36%}
+}
+</style>
+{% macro token() %}<input type="hidden" name="token" value="{{session.token}}">{% endmacro %}
+{% macro money(v) %}{% if v is none %}<span title='Missing price or exchange rate'>Unavailable</span>{% else %}<span class="{{'bad' if v<0}}">{{'{:,.2f}'.format(v)}}</span>{% endif %}{% endmacro %}
+{% macro market_decimal(value) -%}
+{{'{:,.10f}'.format(decimal(value)).rstrip('0').rstrip('.') if value is not none else 'Unavailable'}}
+{%- endmacro %}
+{% macro market_amount(code,value,precision=false) -%}
+{% if value is none %}<span title="Missing price or exchange rate">Unavailable</span>{% else %}
+  {% set amount=decimal(value) %}
+  {% set formatted=market_decimal(amount) if precision else '' %}
+  {% set fraction=formatted.partition('.')[2] %}
+  <span class="{{'bad' if amount<0}}">{{code}} {{formatted if fraction|length>=2 else '{:,.2f}'.format(amount)}}</span>
+{% endif %}
+{%- endmacro %}
+{% macro navigation(view) %}
+<nav aria-label="Main" class="{{view}}">
+{% for group,links in [('Household',['dashboard','accounts','income','expenses','transfers','budgets']),('Investments',['portfolio-dashboard','investment-performance','holdings','transactions','reconciliation','migration-readiness']),('Market data',['prices','fx-rates','conversions','market-import'])] %}
+<small>{{group}}</small>
+{% for p in links if (p in pages or (p=='migration-readiness' and migration_readiness_available|default(integrated))) and (p!='migration-readiness' or p53_has_archive|default(true)) %}<a {% if page==p %}class="active" aria-current="page"{% endif %} href="{{url_for('p49_migration_readiness') if p=='migration-readiness' else '/'+(p if p!='dashboard' else '')}}">{{title(p)}}</a>{% endfor %}
+{% endfor %}
+</nav>
+{% endmacro %}
+{% if page!='login' %}
+<a class="skip" href="#content">Skip to content</a>
+<aside><strong>MyFinanceHub</strong><small>{{p51_profile if p51_profile is defined else ('P50' if integrated else 'P49') ~ ' · Local demo'}}</small>
+{{navigation('desktop-nav')}}
+<details class="mobile-nav"><summary>Menu · {{title(page)}}</summary>{{navigation('compact')}}</details>
+<form method="post" action="{{url_for('p49_logout') if integrated else '/logout'}}">{% if integrated %}<input type="hidden" name="local_form_token" value="{{session.local_form_token}}">{% else %}{{token()}}{% endif %}<button>Sign out</button></form></aside>
+{% endif %}
+<main id="content" tabindex="-1"{% if integrated and page not in ('dashboard','portfolio-dashboard','income','budgets') %} class="review-layout"{% endif %} {% if page=='login' %}style="max-width:570px;margin:6vh auto"{% endif %}>
+<small>{% if page!='login' %}{{session.email if integrated else 'Alex Tan'}} · {% endif %}{{p51_data_label|default('Fictional data')}}{% if currency is defined and page not in ('accounts','reconciliation','portfolio-dashboard','market-import') and not extra and form is none %} · {{currency}}{% endif %}</small>
+{% if p52_read_only %}<div class="msg" role="status"><strong>{{p51_profile}}</strong> · Read-only</div>{% endif %}
+{% if p53_working %}
+{% if page in ('dashboard','income','expenses','budgets') %}
+<p>Historical household reporting uses SGD, as in the original application. Historical records affect reports only. Working cash does not replay them.</p>
+{% endif %}
+{% if page == 'accounts' and p53_market_enabled %}<p><a href="/p53/opening-cash">Manage cash balances (optional)</a>.</p>{% endif %}
+{% if page in ('portfolio-dashboard','holdings','prices','fx-rates') and p53_market_enabled %}
+<form method="post" action="/p53/market"><input type="hidden" name="local_form_token" value="{{session.local_form_token}}">{% if page == 'portfolio-dashboard' %}<input type="hidden" name="return_to" value="portfolio">{% for key in ('as_of','currency','q') %}<input type="hidden" name="{{key}}" value="{{request.args.get(key,'')}}">{% endfor %}{% endif %}<button name="action" value="refresh">Refresh Market Data</button> ? <a href="/p53/market">Updates and snapshots</a></form>
+{% endif %}
+{% if page == 'portfolio-dashboard' and request.args.get('refresh') == 'pending' and p53_market_enabled %}
+<p id="refresh-progress" role="status">Refreshing market data. <a href="{{request.full_path}}">Check again</a>.</p>
+<script nonce="{{g.p49_nonce}}">
+(async () => {
+  const progress = document.getElementById('refresh-progress');
+  for (let i = 0; i < 45; i++) {
+    try {
+      const response = await fetch('/p53/market/status', {cache: 'no-store'});
+      if (!response.ok) break;
+      const state = await response.json();
+      if (!state.running) {
+        if (state.error) { progress.textContent = 'Refresh failed. Existing observations remain available.'; return; }
+        const view = new URL(window.location.href);
+        view.searchParams.delete('refresh');
+        window.location.replace(view);
+        return;
+      }
+    } catch { break; }
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+  progress.textContent = 'Refresh has not finished. Reload the page to check for updated values.';
+})();
+</script>
+{% endif %}
+{% if market_totals %}<p>{{market_totals.covered}} of {{market_totals.total}} positions valued in SGD. Closing prices may come from different market dates. Investment value excludes cash. Cash-inclusive NAV appears when all applicable cash balances and FX rates are available. Cost basis and unrealized P/L totals translated at valuation FX exclude FX gain since acquisition.</p>{% endif %}
+{% if p53_has_archive|default(true) %}<p><a href="{{url_for('p49_migration_readiness', table=page) if page in p53_source_tables else url_for('p49_migration_readiness')}}">Source provenance and data gaps</a></p>{% endif %}
+{% endif %}
+{% for msg in get_flashed_messages() %}<div class="msg" role="status">{{msg}}</div>{% endfor %}
+{% if page=='migration-readiness' %}
+{% include "readiness_style.html" %}<div class="readiness">{% include "readiness_content.html" %}</div>
+{% elif page=='login' %}
+<h1>MyFinanceHub</h1><section><h2>Local preview</h2>
+<form method="post">{{token()}}<label>Email<input required type="email" autocomplete="username" name="email" value="{{standalone_email|default('')}}"></label><br>
+<label>Password<input required type="password" autocomplete="current-password" name="password"></label><br><button>Sign in</button></form>
+<p>Demo records are stored locally.</p></section>
+{% else %}
+{% set noun={'expenses':'expense','income':'income','fx-rates':'FX rate'}.get(page,page[:-1]) %}
+<div class="line"><h1>{{title(page)}}</h1>
+{% if fields and form is none and not p52_read_only %}<a class="btn" href="?edit=new{% if expense_view is defined %}&amp;month={{expense_view.month}}&amp;currency={{expense_view.currency}}{% endif %}">+ Add {{noun}}</a>{% endif %}</div>
+{% if page=='fx-rates' %}
+<p>Enter quote units per 1 base unit on the effective date. Choose Verified only after checking your {% if p51_fictional|default(true) %}fictional {% endif %}source. SGD reports use exact-date verified pairs with SGD in either direction. Draft rates are excluded.</p>
+{% elif page=='conversions' %}
+<p>Enter the amount sold and the additional fee in the source currency. The destination receives the amount multiplied by the exchange rate, rounded to cents. This records an executed conversion separately from reporting rates.</p>
+{% if not p52_read_only %}<p>To fund a foreign BUY, convert into the brokerage first, then <a href="/transactions?edit=new">record the trade</a> in its currency. The trade debits only the brokerage.</p>{% endif %}
+{% elif page=='prices' %}
+<p>Record an observed unit price in the asset currency for the exact valuation date. A dated price takes priority over the manual current quote.</p>
+{% elif page=='portfolio-dashboard' %}
+<p>Choose a valuation date to replay positions through that day. Historical values require <a href="/prices">dated prices</a> and verified <a href="/fx-rates">FX rates</a>. Current values can use manual holding quotes.</p>
+<p>SGD gain includes realized and unrealized gains and distributions. Return is cumulative SGD gain divided by opening cost plus purchases including trade fees. It excludes separate cash conversion fees and is not annualized.</p>
+{% elif page=='transactions' %}
+<p>{% if not p52_read_only %}Use <a href="/conversions?edit=new">Conversions</a> for cross-currency funding. {% endif %}SGD cash and realized P&amp;L use transaction-date rates.</p>
+{% endif %}
+{% if page in ('prices','fx-rates') and form is none %}<p><a href="/market-import">Review a market data import →</a></p>{% endif %}
+{% if page=='market-import' %}{% include "imports.html" %}
+{% elif page=='reconciliation' %}{% include "reconciliation.html" %}
+{% elif form is not none %}
+<section><h2>{{'Add' if form=='new' else 'Edit'}} {{noun}}</h2>
+{% if page=='accounts' %}<p>{% if p53_working %}Cash tracking is optional. The <a href="/p53/opening-cash">cash balances page</a> lets you start tracking an existing account from any supported date.{% else %}Enter cash at the start of the opening date. Activity on that date counts toward current cash. Opening cash is excluded from income.{% endif %}</p>{% endif %}
+{% if page=='transfers' %}<p>Select two accounts in the same currency. For different currencies use <a href="/conversions?edit=new">Conversions</a>.</p>{% endif %}
+{% if page=='holdings' %}<p>Enter the opening position before recorded trades. The opening date is used for translating initial cost to SGD. Unit cost excludes opening fees. Enter a manual current price if you have one.</p>{% endif %}
+<form method="post" class="grid" id="record-editor">{{token()}}
+{% if submission %}<input type="hidden" name="submission" value="{{submission}}">{% endif %}
+{% if expense_view is defined %}
+{% include "expense_editor.html" %}
+{% else %}
+{% if page=='transactions' %}
+{% set selected=values.get('account',brokers|first|default('')) %}
+<label>Investment Account
+<select name="account" required>
+{% for id,broker in brokers.items() %}<option value="{{id}}" {{'selected' if selected==id}}>{{broker.label}}</option>{% endfor %}
+</select></label>
+<label>Transaction currency<input name="currency" readonly required></label>
+<div style="width:100%;padding:14px;background:#edf6f5;border-radius:10px">
+<strong style="font-size:16px;letter-spacing:normal" id="funding" aria-live="polite"></strong>
+{% if brokers %}<br>BUY debits this account including fees. SELL credits it after fees.
+<a href="/transfers?edit=new" target="_blank" rel="noopener">Record bank funding separately as a transfer</a>.
+{% else %}<a href="/accounts?edit=new">Add a Brokerage or Investment account first</a>{% endif %}
+</div>
+<label>Action<select name="action" required>{% for a in options.action %}<option {{'selected' if values.get('action')==a}}>{{a}}</option>{% endfor %}</select></label>
+<label>Asset<select name="holding" required></select></label>
+<label hidden>New asset symbol<input name="symbol" maxlength="32" required value="{{values.get('symbol','')}}"></label>
+<label hidden>Asset class<input name="asset_class" maxlength="80" required placeholder="Equity, ETF, bond..." value="{{values.get('asset_class','')}}"></label>
+<p style="width:100%" id="trade-help"></p>
+{% endif %}
+{% set managed=page=='holdings' and values.get('opening_units')=='0' %}
+{% if managed %}<input type="hidden" name="date" value="{{values.date}}"><p>Opening date and units come from transactions.</p>{% endif %}
+{% for k in fields if not (page=='accounts' and k=='opening_balance' and values.cash_baseline_date) and not (page=='transactions' and k in ['account','action','holding','currency']) and not (managed and k in ['opening_units','opening_fees','unit_cost','date']) %}
+{% set v=values.get(k,'USD' if k=='base' else 'SGD' if k=='currency' else today if k in ('date','opening_balance_date') else month if k=='month' else '0' if k in ['fee','fees','opening_fees'] or (k=='opening_balance' and not p53_working) else '') %}
+<label id="field-{{k}}">{{'Account ' if page=='accounts' and k in ('name','type')}}{{'Quantity' if k=='units' else 'Trading fees' if k=='fees' else {'rate':'Exchange rate','fee':'Fee in source currency','base':'Base currency','quote':'Quote currency','date':'Effective date' if page=='fx-rates' else 'Date'}.get(k,k|replace('_',' ')|capitalize)}}
+{% if k in options %}
+<select name="{{k}}" required>{% for id,name in options[k].items() %}<option value="{{id}}" {{'selected' if id==v}}>{{name}}</option>{% endfor %}</select>
+{% if not options[k] %}<a href="/{{'holdings' if k=='holding' else 'accounts'}}?edit=new">Add {{'a holding' if k=='holding' else 'an account'}} first</a>{% endif %}
+{% else %}
+{% set step='0.0000000001' if k=='rate' or page=='prices' else '0.01' if k=='opening_balance' or page in ('transfers','conversions') else '0.000001' %}
+{% set source_cash=page=='accounts' and k=='opening_balance' and (p53_working or values.source_id) %}
+{% set positive=k in ['amount','limit','opening_units','rate'] or (page=='transactions' and k in ['cash','units','price']) %}
+<input name="{{k}}" type="{{'date' if k=='opening_balance_date' else k if k in ['date','month'] else 'number' if k in numbers else 'text'}}"
+       value="{{v if v is not none else ''}}" {{'required' if not source_cash and k not in ('notes','current_price','description','subcategory')}}
+       {% if k in numbers %}inputmode="decimal" {% if not source_cash %}min="{{step if positive else '0'}}"{% endif %} step="{{step}}"
+       {% elif k in ('date','opening_balance_date') %}max="{{today}}"
+       {% elif k!='month' %}maxlength="160"{% endif %}>
+{% if k in ('notes','current_price','description','subcategory') %}<small>Optional</small>{% endif %}
+{% endif %}</label>
+{% endfor %}
+{% endif %}
+<div style="width:100%"><button {{'disabled' if page=='transactions' and not brokers}}>Save {{noun}}</button> &nbsp; <a href="/{{page}}{% if expense_view is defined %}?month={{expense_view.month}}&amp;currency={{expense_view.currency}}{% endif %}">Cancel</a></div></form>
+{% if page in ('transfers','conversions','fx-rates') %}
+<script{% if g.get('p49_nonce') %} nonce="{{g.p49_nonce}}"{% endif %}>
+  const editor = document.getElementById('record-editor');
+  const fromField = editor.elements.from_account || editor.elements.base;
+  const toField = editor.elements.to_account || editor.elements.quote;
+  function checkPair(){
+    const same = fromField.value && fromField.value === toField.value;
+    toField.setCustomValidity(same
+      ? (toField.name === 'quote' ? 'Choose a different quote currency.' : 'Choose a different destination account.')
+      : '');
+  }
+  editor.addEventListener('change', checkPair);
+  checkPair();
+</script>
+{% endif %}
+{% if form!='new' %}<details class="remove"><summary>Delete {{noun}}</summary><p>Remove this record from the {{'local demo' if p51_fictional|default(true) else 'ledger'}}?</p><form method="post">{{token()}}<button class="danger" name="delete" value="1">Confirm deletion</button></form></details>{% endif %}
+</section>
+{% if page=='transactions' %}<script{% if g.get('p49_nonce') %} nonce="{{g.p49_nonce}}"{% endif %}>
+const brokers={{brokers|tojson}};
+const field=name=>document.querySelector('[name="'+name+'"]');
+const account=field('account'), action=field('action'), asset=field('holding');
+function showField(name, visible){
+  const input=field(name);
+  input.disabled=input.parentElement.hidden=!visible;
+}
+function updateFields(){
+  const trade=['BUY','SELL'].includes(action.value);
+  for(const name of ['price','units','fees']) showField(name,trade);
+  showField('cash',!trade);
+  for(const name of ['symbol','asset_class']) showField(name,asset.value==='new');
+  document.getElementById('trade-help').textContent=asset.value==='new'
+    ? 'The first BUY creates the position. Add a dated market price under Prices for valuation.'
+    : 'Units shown are current. Trades use weighted average cost and follow creation order on the same date.';
+}
+function updateAssets(previous){
+  const broker=brokers[account.value];
+  if(!broker) return;
+  field('currency').value=broker.currency;
+  document.getElementById('funding').textContent='Funding cash account: '+broker.label+' | Current cash: '+broker.currency+' '+broker.cash;
+  asset.replaceChildren();
+  for(const [id,label] of Object.entries(broker.assets)) asset.add(new Option(label,id));
+  if(action.value==='BUY') asset.add(new Option('+ Buy a new asset','new'));
+  if(!asset.length) asset.add(new Option('No assets available. Record a BUY first.',''));
+  if([...asset.options].some(o=>o.value===previous)) asset.value=previous;
+  updateFields();
+}
+account.onchange=()=>updateAssets('');
+action.onchange=()=>updateAssets(asset.value);
+asset.onchange=updateFields;
+updateAssets({{values.get('holding','')|tojson}});
+</script>{% endif %}
+{% elif integrated and transactions is defined %}{% include "transaction_list.html" %}
+{% elif integrated and holdings is defined %}{% include "holding_list.html" %}
+{% elif integrated and expense_view is defined %}{% include "expense_list.html" %}
+{% else %}
+{% if advanced %}{% include "performance.html" %}{% endif %}<form class="grid" aria-label="Filter records">
+{% if advanced %}<input type="hidden" name="start" value="{{advanced.start}}"><input type="hidden" name="end" value="{{advanced.end}}">{% endif %}
+{% if page=='portfolio-dashboard' %}<label>Valuation date<input type="date" name="as_of" value="{{as_of}}" max="{{today}}" required></label>{% endif %}
+{% if not extra and page not in ['accounts','budgets'] %}<label>Currency<select name="currency">{% if page=='portfolio-dashboard' %}<option>All</option>{% endif %}{% for c in options.currency %}<option {{'selected' if currency==c}}>{{c}}</option>{% endfor %}</select></label>{% endif %}
+{% if page not in ['accounts','holdings','portfolio-dashboard'] %}<label>Month · clear for all<input type="month" name="month" value="{{period}}"></label>{% endif %}
+{% if page not in ['dashboard','investment-performance'] %}<label>Search<input type="search" name="q" value="{{q}}" placeholder="Filter records"></label>{% endif %}
+<button>Apply</button><a href="/{{page}}{% if advanced %}?start={{advanced.start}}&amp;end={{advanced.end}}{% endif %}">Reset</a></form>
+{% if page=='investment-performance' %}<p>Gain includes realized trade profit and distributions. Open positions appear on the <a href="/portfolio-dashboard?currency={{currency}}">portfolio dashboard</a>. Months without activity are omitted. SGD gain uses dated proceeds and acquisition costs.</p>
+<form action="/portfolio-dashboard" class="grid"><input type="hidden" name="currency" value="{{currency}}"><label>Historical portfolio return through<input type="date" name="as_of" max="{{today}}" value="{{today}}" required></label><button>View valuation and return</button></form><p></p>{% endif %}
+{% if warnings %}<details class="msg"><summary>Data quality ? {{warnings|unique|list|length}} items</summary><ul>{% for warning in warnings|unique %}<li>{{warning}}</li>{% endfor %}</ul></details>{% endif %}
+{% if summary %}
+{% macro cash(code,value) -%}
+<span class="{{'bad' if value<0}}">{{'-' if value<0}}{{code}} {{'{:,.2f}'.format(value|abs)}}</span>
+{%- endmacro %}
+{% if q %}<p>Summary includes all accounts. Search filters the table only.</p>{% endif %}
+<div class="grid account-summary">
+<article><small>Total Cash Balance</small>
+{% for code,value in summary.totals|dictsort %}<b>{{cash(code,value) if value is not none else code ~ " Unavailable"}}</b>{% endfor %}
+</article>
+<article><small>Number of Accounts</small><b>{{summary.count}}</b></article>
+<article><small>Accounts with Negative Cash Balance</small><b class="{{'bad' if summary.negative}}">{{summary.negative}}</b></article>
+</div>
+<section class="line"><div><small>Total SGD-equivalent cash</small><b>{{money(summary.equivalent)}}</b></div>
+<div>As of {{today}}{% for code,rate in summary.rates.items() if code!='SGD' %}<br>{{code}} to SGD / {{rate if rate is not none else 'Missing'}}{% endfor %}<br><a href="/fx-rates">Manage FX rates</a></div></section>
+{% if summary.missing %}
+<div class="msg">Showing subtotals by currency. SGD equivalent unavailable. Missing verified rates for {{summary.missing|join(', ')}} to SGD.</div>
+{% endif %}
+{% endif %}
+<div class="grid">{% for k,v in metrics.items() %}<article><small>{{k}}</small><b>{{money(v)}}</b></article>{% endfor %}
+{% if page=='portfolio-dashboard' and not market_totals %}<article><small>Cumulative return</small><b>{{money(portfolio_return)}}{{'%' if portfolio_return is not none}}</b></article>{% endif %}</div>
+{% if bars %}<section><h2>{{'Expenses by category' if page=='dashboard' else 'Monthly gain' if page=='investment-performance' else 'Allocation by market value (SGD)'}}</h2>
+{% for k,v in bars.items() %}<div class="line">{{k}}{{money(v)}}</div><div class="track"><div style="width:{{v|abs*100/scale}}%;{{'background:#b32d40' if v<0}}"></div></div>{% endfor %}</section>{% endif %}
+<section><h2 id="record-list">{{'Monthly budgets' if page=='dashboard' else 'Positions' if page=='portfolio-dashboard' else 'Activity' if page=='investment-performance' else 'Records'}} · {{rows|length}}</h2>
+{% if page=='dashboard' and currency!='SGD' %}Budgets are tracked in SGD only.{% elif rows %}
+{% set identity_fields = {
+    'accounts':['name'], 'income':['source'], 'expenses':['category'], 'transfers':['from_account','to_account'],
+    'dashboard':['category'], 'budgets':['category'], 'holdings':['symbol','account'],
+    'portfolio-dashboard':['symbol','account'], 'transactions':['action','holding'], 'prices':['holding'],
+    'fx-rates':['base','quote'], 'conversions':['from_account','to_account']
+}.get(page,[]) %}
+<div class="table-scroll" tabindex="0" role="region" aria-labelledby="record-list"><table><thead><tr>{% if page!='investment-performance' and not p52_read_only %}<th scope="col">Action</th>{% endif %}{% for k in columns %}<th scope="col" class="{{'cash' if k in ('opening_balance','current_cash_balance')}}">{{{'holding':'Asset','realized':'Realized P&L','return_pct':'Return %','fx_rate':'FX to SGD','current_price':'Market price','date':'Effective date' if page=='fx-rates' else 'Date'}.get(k,k|replace('_',' '))}}</th>{% endfor %}</tr></thead>
+<tbody>{% for id,r in rows.items() %}<tr>
+{% if page!='investment-performance' and not p52_read_only %}<td>{% if r.legacy %}Source #{{r.source_id}}{% else %}<a href="/{{'budgets' if page=='dashboard' else 'holdings' if page=='portfolio-dashboard' else page}}?edit={{id}}"
+  aria-label="Edit {% for key in identity_fields %}{{options.get(key,{}).get(r[key],r[key])}} {% endfor %}{{r.get('date',r.get('month',''))}}">Edit</a>{% endif %}</td>{% endif %}
+{% for k in columns %}<td class="{{'cash' if k in ('opening_balance','current_cash_balance')}}">{% if r[k] is none %}<span>Unavailable</span>{% elif k in ('return_pct','allocation') %}{{money(r[k])}}%{% elif k=='current_price' and market_totals %}{{market_decimal(r[k])}}{% elif k=='fx_rate' %}{{'{:.10f}'.format(r[k]).rstrip('0').rstrip('.')}}{% elif k.startswith('sgd_') or k in ('gross','average_cost') %}{{money(r[k])}}{% elif k in ('opening_balance','current_cash_balance') %}{{cash(r.currency,decimal(r[k]))}}{% elif k in ['spent','remaining','basis','value','unrealized','realized','gain','distribution','net_cash'] %}{{money(r[k])}}{% else %}{{options.get(k,{}).get(r[k],r[k])}}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+{% else %}No matching records. Clear filters{% if not p52_read_only %} or add a record{% endif %}.{% endif %}</section>
+{% if legacy_marks %}<section><h2>Recorded portfolio marks</h2>
+<p>Undated source marks and native values from the accepted holdings export. These use the original exported quantities. Dated valuation and returns require dated evidence.</p>
+<div class="table-scroll"><table><thead><tr><th>Source ID</th><th>Asset</th><th>Currency</th><th>Recorded unit price</th><th>Recorded value</th></tr></thead>
+<tbody>{% for mark in legacy_marks %}<tr><td>{{mark.source_id}}</td><td>{{mark.symbol}}</td><td>{{mark.currency}}</td><td>{{mark.price}}</td><td>{{money(mark.value)}}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% if page=='dashboard' %}<div class="grid">{% for k in ['income','expenses','budgets'] %}<a href="/{{k}}?month={{period}}&currency={{currency}}">View {{k}} →</a>{% endfor %}</div>{% endif %}
+{% endif %}{% endif %}</main></html>

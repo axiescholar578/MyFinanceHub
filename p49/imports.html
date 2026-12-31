@@ -1,0 +1,68 @@
+{% if p52_read_only %}<p>Use this page to review the dates of imported market evidence.</p>
+{% else %}<p>{{'Offline review for fictional records only.' if p51_fictional|default(true) else 'Offline review of owner-supplied observations.'}} No provider connections are active.
+Enter a <a href="/prices?edit=new">manual price</a> or <a href="/fx-rates?edit=new">manual FX rate</a> at any time.</p>
+{% if imports.draft %}
+{% set d=imports.draft %}
+<section aria-labelledby="review">
+  <h2 id="review">Review before saving</h2>
+  <small>{{d.source}} · {{d.date}} · Draft</small>
+  {% if d.holding %}
+    <b>{{d.instrument}} #{{d.holding}} · {{d.value}} {{d.currency}}</b>
+    <p>Raw daily close. Check the listing, currency and any stock splits against your units first.</p>
+  {% else %}
+    <b>1 {{d.instrument}} = {{d.value}} {{d.currency}}</b>
+    <p>Reference rate for valuation. Conversion proceeds stay unchanged.</p>
+  {% endif %}
+  <form method="post">
+    {{token()}}<input type="hidden" name="review_id" value="{{d.review_id}}">
+    <label><input style="width:auto;display:inline" type="checkbox" required name="verified" value="yes">
+      I checked the date, instrument, currency and value against the {% if p51_fictional|default(true) %}fictional {% endif %}source.</label>
+    <p class="grid"><button name="action" value="confirm">Save verified observation</button>
+      <button name="action" value="cancel" formnovalidate>Discard draft</button></p>
+  </form>
+</section>
+{% else %}
+<section aria-labelledby="import-source">
+  <h2 id="import-source">Import a dated observation</h2>
+  <p>Select an exact observation date. Only the matching entry is reviewed. Do not paste keys or personal information.</p>
+  {% for provider in ['Frankfurter','Alpha Vantage'] %}
+  <details {% if loop.first %}open{% endif %}>
+    <summary>{{provider}} · {{'FX reference rate' if loop.first else 'Daily closing price'}}</summary>
+    <form method="post">
+      {{token()}}<input type="hidden" name="provider" value="{{provider}}">
+      <div class="grid" style="margin:1rem 0">
+        <label>Date<input type="date" name="date" required max="{{today}}" value="{{today}}"></label>
+        {% if loop.first %}
+          <label>Base<select name="base">{% for c in imports.codes %}<option {{'selected' if c=='USD'}}>{{c}}</option>{% endfor %}</select></label>
+        {% else %}
+          <label>Holding<select name="holding" required>
+            <option value="">Select an asset</option>
+            {% for key,asset in imports.holdings.items() %}<option value="{{key}}">{{asset.symbol}} #{{key}} ({{asset.currency}})</option>{% endfor %}
+          </select></label>
+        {% endif %}
+        <label>{{'Quote' if loop.first else 'Listing currency'}}<select name="currency" required>
+          {% if not loop.first %}<option value="">Confirm currency</option>{% endif %}
+          {% for c in imports.codes %}<option>{{c}}</option>{% endfor %}
+        </select></label>
+      </div>
+      {% if loop.first %}<p>Select a pair including SGD. A single rate or an array of dated rates is supported.</p>
+      {% else %}<p>Use the raw daily series. Adjusted series are unsupported.</p>{% endif %}
+      {% if p51_fictional|default(true) %}<small>Fictional example</small>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">{% if loop.first %}{"date":"2023-01-03","base":"USD","quote":"SGD","rate":1.25}{% else %}{"Meta Data":{"2. Symbol":"LION"},"Time Series (Daily)":{"2026-12-01":{"4. close":"15.25"}}}{% endif %}</pre>
+      {% endif %}<label>{{'Fictional JSON response' if p51_fictional|default(true) else 'Provider JSON response'}}<textarea name="payload" rows="5" required maxlength="200000"
+        style="display:block;width:100%;margin:.5rem 0 1rem;padding:.7rem;border:1px solid #8399a3;border-radius:.6rem" spellcheck="false"></textarea></label>
+      <button name="action" value="review">Review observation</button>
+    </form>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% endif %}
+<section>
+  <h2>Today’s dated inputs</h2>
+  <p>Open positions and nonzero cash balances. Advanced returns never reuse stale quotes.</p>
+  {% for label,day in imports.coverage %}
+    <div class="line"><strong style="font-size:1rem">{{label}}</strong>
+      <span class="{{'bad' if day!=today}}">{{'Current' if day==today else 'Stale · '+day if day else 'Missing'}}</span></div>
+  {% else %}<p>No dated inputs needed today.</p>{% endfor %}
+</section>

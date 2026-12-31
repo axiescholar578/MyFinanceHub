@@ -1,0 +1,81 @@
+<form class="grid investment-filters" aria-label="Filter transactions">
+  <label>Investment account
+    <select name="account"><option value="">All investment accounts</option>
+      {% for id,broker in brokers.items() %}
+      <option value="{{id}}" {% if transactions.account==id %}selected{% endif %}>{{broker.label}}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Transaction type
+    <select name="type"><option value="">All types</option>
+      {% for action in options.action %}
+      <option value="{{action}}" {% if transactions.action==action %}selected{% endif %}>{{action|title}}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Asset search <input type="search" name="q" value="{{transactions.query}}" maxlength="120" placeholder="Asset symbol"></label>
+  <label>Currency
+    <select name="currency"><option value="All" {% if currency=='All' %}selected{% endif %}>All currencies</option>
+      {% for code in options.currency %}<option {% if currency==code %}selected{% endif %}>{{code}}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{transactions.first}}"></label>
+  <label>Through <input type="date" name="end" value="{{transactions.last}}"></label>
+  <button>Apply filters</button><a href="/transactions">Reset</a>
+</form>
+{% if transactions.errors %}
+<div class="msg" role="alert">{{transactions.errors|join(' ')}}</div>
+{% endif %}
+{% if transactions.totals %}
+<section aria-labelledby="transaction-totals">
+  <h2 id="transaction-totals">Totals for matching transactions</h2>
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="transaction-totals">
+    <table class="investment-table transaction-totals">
+      <thead><tr><th scope="col">Currency</th>{% for label in transactions.totals.values()|first %}<th scope="col" class="cash">{{label}}</th>{% endfor %}</tr></thead>
+      <tbody>{% for code,bucket in transactions.totals.items() %}
+        <tr><th scope="row">{{code}}</th>{% for amount in bucket.values() %}<td class="cash">{{market_amount(code, amount)}}</td>{% endfor %}</tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  <p>Purchases and sale proceeds are before fees. Net cash flow includes fees, distributions, deposits and withdrawals.</p>
+</section>
+{% endif %}
+<section>
+  <h2 id="record-list">Transactions · {{transactions.rows|length}}</h2>
+  {% if transactions.rows %}
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="record-list">
+    <table class="investment-table transactions-table">
+      <thead><tr>
+        <th scope="col">Date</th><th scope="col">Type</th><th scope="col">Asset</th><th scope="col">Account</th>
+        <th scope="col" class="cash">Quantity</th><th scope="col" class="cash">Gross</th>
+        <th scope="col" class="cash">Fees</th><th scope="col" class="cash">Net cash</th><th scope="col">{{'Details' if p52_read_only else 'Actions'}}</th>
+      </tr></thead>
+      <tbody>
+      {% for row in transactions.rows %}
+        <tr>
+          <td><time datetime="{{row.date}}">{{row.date}}</time></td><td>{{row.action|title}}</td>
+          <th scope="row" class="investment-symbol">{{row.asset}}</th><td class="investment-account">{{row.account_name}}</td>
+          <td class="cash">{{market_decimal(row.units) if row.action in ('BUY','SELL') else '—'}}</td>
+          <td class="cash">{{market_amount(row.currency, row.gross)}}</td>
+          <td class="cash">{{market_amount(row.currency, row.fees)}}</td>
+          <td class="cash">{{market_amount(row.currency, row.net_cash)}}</td>
+          <td>
+            {% if row.legacy %}Source #{{row.source_id}}{% elif not p52_read_only %}<a href="/transactions?edit={{row.id}}" aria-label="Edit {{row.action|lower}} {{row.asset}} on {{row.date}}">Edit</a>{% endif %}
+            <details class="investment-details"><summary aria-label="Details for {{row.action|lower}} {{row.asset}} on {{row.date}}">Details</summary>
+              <dl>
+                {% if row.action in ('BUY','SELL') %}<dt>Unit price</dt><dd>{{market_amount(row.currency, row.price, true)}}</dd>{% endif %}
+                {% if row.action=='SELL' %}<dt>Realized P&amp;L</dt><dd>{{market_amount(row.currency, row.realized)}}</dd>
+                <dt>SGD realized P&amp;L</dt><dd>{{market_amount('SGD', row.sgd_realized)}}</dd>{% endif %}
+                <dt>FX to SGD</dt><dd>{{market_decimal(row.fx_rate)}}</dd>
+                <dt>SGD net cash</dt><dd>{{market_amount('SGD', row.sgd_cash)}}</dd>
+                {% if row.notes %}<dt>Remarks</dt><dd>{{row.notes}}</dd>{% endif %}
+              </dl>
+            </details>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif not transactions.errors %}<p>No matching transactions. Clear filters{% if not p52_read_only %} or add a transaction{% endif %}.</p>{% endif %}
+</section>

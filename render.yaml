@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: myfinancehub-p55-multi-preview
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeployTrigger: off
+    buildCommand: python -m pip install --requirement requirements.txt
+    startCommand: gunicorn --workers 1 --threads 4 --bind 0.0.0.0:$PORT 'p55.multi_hosted:web()'
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.6"
+      - key: TZ
+        value: Asia/Singapore
+      - key: P55_PROJECT_REF
+        sync: false
+      - key: P55_ONBOARDING_DSN
+        sync: false
+      - key: P55_TENANT_SECRET
+        sync: false
+      - key: P55_ORIGIN
+        sync: false
+      - key: P55_SESSION_SECRET
+        generateValue: true
+      - key: P55_SESSION_DIR
+        value: /tmp/myfinancehub-p55-sessions
+      - key: P55_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+
